@@ -26,6 +26,7 @@ import { knownProviders, storeOf } from "../stores/providers.js";
 import { useT } from "../i18n.js";
 import { useSettings } from "../useSettings.js";
 import { INK } from "../theme.js";
+import { barFollowsCapture } from "./bar.js";
 import logo from "../assets/logo.svg";
 
 /**
@@ -61,11 +62,6 @@ const STAGE_TEXT = {
  * @param {(app: any, code: number, layersNeeded: string[]) => void} [props.onExited]
  *     The run is over; read what it left, and the layers the engine asked for in it.
  */
-/** How long into a run the header goes up, and stays down when reached for on a touch screen. */
-const HEADER_HIDES_MS = 5000;
-/** How long the header stays after the pointer leaves it. */
-const HEADER_LEAVE_MS = 1200;
-
 /** How long a speaker opened with no press in hand is given to start on its own. */
 const STARTS_ALONE_MS = 300;
 
@@ -141,8 +137,20 @@ export function PlayScreen({ bundle, media, title, onClose, onExited }) {
   // Open from the first moment when that is what was asked for: the reason to
   // read the journal is to watch a launch against what it is doing, and a panel
   // opened after the fact has already missed it.
-  const [logFirst] = useState(() => loadSettings().developer && loadSettings().logOpen);
-  const [settings, setSettings] = useState(logFirst);
+  // Kept across reloads and from one game to the next, with the section it
+  // showed: a developer who left it open is in the middle of reading it.
+  const [settings, setSettings] = useState(() => loadSettings().developer && loadSettings().logOpen);
+  const [panelSection, setPanelSection] = useState(() => loadSettings().logSection);
+  /** @param {boolean} open */
+  const showPanel = (open) => {
+    setSettings(open);
+    saveSettings({ logOpen: open });
+  };
+  /** @param {string | null} section */
+  const showSection = (section) => {
+    setPanelSection(section);
+    saveSettings({ logSection: section });
+  };
   // The bar's menu, and what it opened.
   const [menu, setMenu] = useState(/** @type {HTMLElement | null} */ (null));
   const [helping, setHelping] = useState(false);
@@ -306,35 +314,7 @@ export function PlayScreen({ bundle, media, title, onClose, onExited }) {
   const over = stage === "stopped" || stage === "failed" || stage === "exited";
   const drawn = state.frame !== null;
   const started = running || stage === "paused";
-  // The header goes up out of the way five seconds into a run, so the picture
-  // has the whole screen; it stays while the panel with the logs is open, and
-  // comes back when the run pauses or ends, or when it is reached for -- the
-  // pointer at the top edge, or on a touch screen the handle there.
-  const playing = pressed && !over && stage !== "paused";
-  const [headerHidden, setHeaderHidden] = useState(false);
-  const [headerPeek, setHeaderPeek] = useState(false);
-  const peekTimer = useRef(/** @type {ReturnType<typeof setTimeout> | undefined} */ (undefined));
-  useEffect(() => {
-    if (!playing || settings) {
-      setHeaderHidden(false);
-      return undefined;
-    }
-    const timer = setTimeout(() => setHeaderHidden(true), HEADER_HIDES_MS);
-    return () => clearTimeout(timer);
-  }, [playing, settings]);
-  /** @param {boolean} on */
-  const peekHeader = (on) => {
-    clearTimeout(peekTimer.current);
-    if (on) {
-      setHeaderPeek(true);
-      // A finger cannot leave the bar the way a pointer does: it goes up again on its own.
-      if (touch) peekTimer.current = setTimeout(() => setHeaderPeek(false), HEADER_HIDES_MS);
-    } else {
-      peekTimer.current = setTimeout(() => setHeaderPeek(false), HEADER_LEAVE_MS);
-    }
-  };
-  useEffect(() => () => clearTimeout(peekTimer.current), []);
-  const headerAway = headerHidden && !headerPeek;
+  const [barHidden, setBarHidden] = useState(false);
   // A run that ended on its own is told the way a run that broke is: same
   // screen, same buttons, only the title differs.
   const outcome = state.error ?? (stage === "exited"
@@ -425,23 +405,26 @@ export function PlayScreen({ bundle, media, title, onClose, onExited }) {
     };
   }, []);
 
-  // The capture is worth saying out loud the first time it happens windowed:
-  // a mouse that vanishes where it was clicked is how a page looks broken.
-  // Fullscreen needs no telling -- handing the screen to the game was what
-  // the person asked for.
+  // The bar is there while the pointer is the person's and leaves once the
+  // game has taken it (`bar.js`). The capture is also worth saying out loud the
+  // first time it happens windowed: a mouse that vanishes where it was clicked
+  // is how a page looks broken. Fullscreen needs no telling -- handing the
+  // screen to the game was what the person asked for.
   useEffect(() => {
+    const bar = barFollowsCapture(setBarHidden);
     const onPointerLockChange = () => {
-      if (
-        document.pointerLockElement === canvasRef.current
-        && !engineNow()?.fullscreenElement()
-        && !captureHintGiven.current
-      ) {
+      const captured = canvasRef.current !== null && document.pointerLockElement === canvasRef.current;
+      bar.capture(captured);
+      if (captured && !engineNow()?.fullscreenElement() && !captureHintGiven.current) {
         captureHintGiven.current = true;
         setCaptureHint(true);
       }
     };
     document.addEventListener("pointerlockchange", onPointerLockChange);
-    return () => document.removeEventListener("pointerlockchange", onPointerLockChange);
+    return () => {
+      document.removeEventListener("pointerlockchange", onPointerLockChange);
+      bar.stop();
+    };
   }, []);
 
   // Right Alt held is the system cursor, always -- a key the games of the era
@@ -579,226 +562,223 @@ export function PlayScreen({ bundle, media, title, onClose, onExited }) {
         },
       }}
     >
-      {headerHidden && (
-        // Where the bar is reached for once it has gone up: the top edge
-        // under a pointer, a handle a finger can find on a touch screen.
-        <Box
-          data-control="header-handle"
-          aria-label={t("play.showBar")}
-          onPointerEnter={(event) => event.pointerType === "mouse" && peekHeader(true)}
-          onPointerDown={() => peekHeader(true)}
-          sx={touch
-            ? { position: "absolute", top: "env(safe-area-inset-top)", left: "50%", zIndex: 6,
-              transform: "translateX(-50%)", width: 64, height: 22, borderRadius: "0 0 10px 10px",
-              bgcolor: "rgba(26,27,29,0.6)", display: "flex", alignItems: "center",
-              justifyContent: "center", color: "rgba(255,255,255,0.7)", fontSize: 12,
-              touchAction: "manipulation" }
-            : { position: "absolute", top: 0, left: 0, right: 0, height: 8, zIndex: 6 }}
-        >
-          {touch && <span className="glyphicon glyphicon-chevron-down" />}
-        </Box>
-      )}
-      {/* The bar: a pill over the top of the picture, so the game has the whole
-        screen. It goes up five seconds into a run and comes back when reached for. */}
-      {!over && (
-        <Box
-          onPointerEnter={() => headerHidden && peekHeader(true)}
-          onPointerLeave={(event) => headerHidden && event.pointerType === "mouse" && peekHeader(false)}
-          sx={{
-            position: "absolute", top: touch ? "max(8px, env(safe-area-inset-top))" : 16, left: "50%",
-            zIndex: 7, transform: headerAway ? "translate(-50%, -160%)" : "translateX(-50%)",
-            transition: "transform .25s ease",
-            display: "flex", alignItems: "center", gap: 0.75, pl: 2.25, pr: 0.75, py: 0.75,
-            maxWidth: "calc(100vw - 32px)",
-            bgcolor: "rgba(26,27,29,0.92)", border: "1px solid", borderColor: "divider", borderRadius: 999,
-            "& .MuiIconButton-root": { borderRadius: "50%", bgcolor: INK.raised, width: 36, height: 36,
-              "&:hover": { bgcolor: INK.line } },
-          }}
-        >
-          <Typography noWrap sx={{ fontSize: 14, fontWeight: 600, mr: 1, minWidth: 0 }}>
-            {gameName || t("play.untitled")}
-            {prefs.developer && (
-              <Box component="span" sx={{ color: "text.secondary", fontWeight: 450, ml: 1 }}>
-                {stage}
-                {stage === "exited" ? ` with code ${state.exitCode}` : ""}
-                {state.frame ? ` · ${state.frame.width}×${state.frame.height}` : ""}
-              </Box>
-            )}
-          </Typography>
-          {/* Drives the same speaker this run is actually playing through --
-              see `session.js`'s `applyGain`, which reads this live. */}
-          <VolumeControl />
-          <BarButton label={t("play.fullscreen")} icon="fullscreen" onClick={handleFullscreen} />
-          {prefs.developer && (<>
-            {/* The state the session reports rather than one it remembers. */}
-            <BarButton label={running ? "Pause" : stage === "paused" ? "Resume" : "Play"}
-              icon={running ? "pause" : "play"} disabled={pressed && !(started || over)}
-              onClick={running ? () => controls.current?.pause() : handlePlay} />
-            <BarButton label="Engine" icon="log" onClick={() => setSettings((on) => !on)} />
-          </>)}
-          <BarButton label={t("play.menu")} icon="more" onClick={(event) => setMenu(event.currentTarget)} />
-          <Menu anchorEl={menu} open={menu !== null} onClose={() => setMenu(null)}
-            anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-            transformOrigin={{ vertical: "top", horizontal: "right" }}
-            slotProps={{ paper: { sx: { mt: 1, width: 260, borderRadius: "14px", border: "1px solid",
-              borderColor: "divider", bgcolor: INK.surface } } }}>
-            <MenuItem onClick={() => { setMenu(null); setHelping(true); }}>{t("play.controls")}</MenuItem>
-            {bundle && (
-              <MenuItem onClick={() => { setMenu(null); setRating(true); }}>{t("play.rate")}</MenuItem>
-            )}
-            <Divider />
-            <MenuItem onClick={() => { setMenu(null); onClose(); }}>{t("play.close")}</MenuItem>
-          </Menu>
-        </Box>
-      )}
-
       {/* The panel sits beside the stage rather than over it: the reason to
           read the journal is to watch it against what the game is doing, and a
           panel covering the picture would hide the other half of that. */}
       <Box sx={{ flex: 1, minHeight: 0, display: "flex" }}>
-        <Box
-          ref={stageRef}
-          sx={{
-            flex: 1,
-            minWidth: 0,
-            // A game being played is not a page being read: a finger held or
-            // tapped twice -- on the touchpad, on a button -- would otherwise
-            // select the canvas for copying and open the phone's menu over
-            // it. Only while it runs: a failure's report is there to be copied.
-            ...(started ? { userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none",
-              WebkitTapHighlightColor: "transparent" } : {}),
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            // On a touch screen the picture takes the whole stage, inside the
-            // safe area; the controls lie over it and the bars beside it.
-            p: touch ? 0 : 2,
-            pl: touch ? "env(safe-area-inset-left)" : undefined,
-            pr: touch ? "env(safe-area-inset-right)" : undefined,
-            pb: touch ? "env(safe-area-inset-bottom)" : undefined,
-            touchAction: touch ? "none" : undefined,
-            // The overlay below is placed against this box.
-            position: "relative",
-            // Fullscreen, the stage is the screen: no gutter, and black around
-            // the picture where the aspect leaves room.
-            "&:fullscreen": { p: 0, bgcolor: "#000" },
-            // Safari before its standard name, an iPad's among them.
-            "&:-webkit-full-screen": { p: 0, bgcolor: "#000" },
-          }}
-        >
-          {touch && started && controls.current?.app && (
-            <TouchControls
-              send={sendInput}
-              layout={touchControls}
-              onLayout={changeTouchControls}
-              canvas={canvasRef}
-              frame={state.frame}
-              keyboard={keyboard}
-            />
-          )}
-          {/* Asked only before the game's first frame: once it plays, the
-            person holds the phone as they like. */}
-          {touch && portrait && !drawn && !over && (
-            <Box sx={{ position: "absolute", inset: 0, zIndex: 4, display: "flex", flexDirection: "column",
-              alignItems: "center", justifyContent: "center", gap: 2, p: 3, textAlign: "center",
-              bgcolor: "rgba(0,0,0,0.85)" }}>
-              <Box component="span" className="glyphicon glyphicon-repeat" sx={{ fontSize: 40 }} />
-              <Typography variant="h6">{t("play.turn")}</Typography>
-              <Typography variant="body2" color="text.secondary">{t("play.turnText")}</Typography>
+        {/* The stage and the bar over it: the stage alone is what goes
+          fullscreen, and the bar is placed against this box, the picture's. */}
+        <Box sx={{ flex: 1, minWidth: 0, position: "relative", display: "flex" }}>
+          {/* The bar: a pill over the top of the picture, centred on it rather
+            than on the page, so the game has the whole screen. It fades a
+            moment after the game takes the pointer and is back when it lets go. */}
+          {!over && (
+            <Box
+              data-control="bar"
+              sx={{
+                position: "absolute", top: touch ? "max(8px, env(safe-area-inset-top))" : 16, left: "50%",
+                zIndex: 7, transform: "translateX(-50%)",
+                ...(barHidden
+                  ? { opacity: 0, visibility: "hidden", pointerEvents: "none",
+                    transition: "opacity .4s ease, visibility 0s .4s" }
+                  : { opacity: 1, visibility: "visible" }),
+                display: "flex", alignItems: "center", gap: 0.75, pl: 2.25, pr: 0.75, py: 0.75,
+                maxWidth: "calc(100% - 32px)",
+                bgcolor: "rgba(26,27,29,0.92)", border: "1px solid", borderColor: "divider", borderRadius: 999,
+                "& .MuiIconButton-root": { borderRadius: "50%", bgcolor: INK.raised, width: 36, height: 36,
+                  "&:hover": { bgcolor: INK.line } },
+              }}
+            >
+              <Typography noWrap sx={{ fontSize: 14, fontWeight: 600, mr: 1, minWidth: 0 }}>
+                {gameName || t("play.untitled")}
+                {prefs.developer && (
+                  <Box component="span" sx={{ color: "text.secondary", fontWeight: 450, ml: 1 }}>
+                    {stage}
+                    {stage === "exited" ? ` with code ${state.exitCode}` : ""}
+                    {state.frame ? ` · ${state.frame.width}×${state.frame.height}` : ""}
+                  </Box>
+                )}
+              </Typography>
+              {/* Drives the same speaker this run is actually playing through --
+                  see `session.js`'s `applyGain`, which reads this live. */}
+              <VolumeControl />
+              <BarButton label={t("play.fullscreen")} icon="fullscreen" onClick={handleFullscreen} />
+              {prefs.developer && (<>
+                {/* The state the session reports rather than one it remembers. */}
+                <BarButton label={running ? "Pause" : stage === "paused" ? "Resume" : "Play"}
+                  icon={running ? "pause" : "play"} disabled={pressed && !(started || over)}
+                  onClick={running ? () => controls.current?.pause() : handlePlay} />
+                <BarButton label="Engine" icon="log" onClick={() => showPanel(!settings)} />
+              </>)}
+              <BarButton label={t("play.menu")} icon="more" onClick={(event) => setMenu(event.currentTarget)} />
+              <Menu anchorEl={menu} open={menu !== null} onClose={() => setMenu(null)}
+                anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                transformOrigin={{ vertical: "top", horizontal: "right" }}
+                slotProps={{ paper: { sx: { mt: 1, width: 260, borderRadius: "14px", border: "1px solid",
+                  borderColor: "divider", bgcolor: INK.surface } } }}>
+                <MenuItem onClick={() => { setMenu(null); setHelping(true); }}>{t("play.controls")}</MenuItem>
+                {bundle && (
+                  <MenuItem onClick={() => { setMenu(null); setRating(true); }}>{t("play.rate")}</MenuItem>
+                )}
+                <Divider />
+                <MenuItem onClick={() => { setMenu(null); onClose(); }}>{t("play.close")}</MenuItem>
+              </Menu>
             </Box>
           )}
-          {cutOff && (
-            <Alert severity="warning" onClose={() => setCutOff(null)}
-              sx={{ position: "absolute", top: 72, left: 8, right: 8, zIndex: 2 }}>
-              {prefs.developer ? cutOff : t("play.cutOff")}
-            </Alert>
-          )}
-          {/* Inside the stage, because in fullscreen nothing outside it is
-            drawn. A click is the game's, so only the clock or the cross
-            closes it. */}
-          <Snackbar
-            open={fullscreenHint}
-            autoHideDuration={5000}
-            onClose={(_event, reason) => reason !== "clickaway" && setFullscreenHint(false)}
-            anchorOrigin={{ vertical: "top", horizontal: "center" }}
-          >
-            <Alert severity="info" onClose={() => setFullscreenHint(false)}>{t("play.fullscreenHint")}</Alert>
-          </Snackbar>
-          <Snackbar
-            open={homeScreenHint}
-            autoHideDuration={12000}
-            onClose={(_event, reason) => reason !== "clickaway" && setHomeScreenHint(false)}
-            anchorOrigin={{ vertical: "top", horizontal: "center" }}
-          >
-            <Alert severity="info" onClose={() => setHomeScreenHint(false)}>{t("play.homeScreenHint")}</Alert>
-          </Snackbar>
-          {/* The box the game will draw in. Before the first frame it holds the
-            loader on black; from the first frame on it is the canvas.
-            Pinned to the canvas's own box rather than the stage, so what is on
-            screen is the game's surface and never a bare grey page. */}
           <Box
+            ref={stageRef}
             sx={{
+              flex: 1,
+              minWidth: 0,
+              // A game being played is not a page being read: a finger held or
+              // tapped twice -- on the touchpad, on a button -- would otherwise
+              // select the canvas for copying and open the phone's menu over
+              // it. Only while it runs: a failure's report is there to be copied.
+              ...(started ? { userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none",
+                WebkitTapHighlightColor: "transparent" } : {}),
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              // On a touch screen the picture takes the whole stage, inside the
+              // safe area; the controls lie over it and the bars beside it.
+              p: touch ? 0 : 2,
+              pl: touch ? "env(safe-area-inset-left)" : undefined,
+              pr: touch ? "env(safe-area-inset-right)" : undefined,
+              pb: touch ? "env(safe-area-inset-bottom)" : undefined,
+              touchAction: touch ? "none" : undefined,
+              // The overlay below is placed against this box.
               position: "relative",
-              width: viewport ? `${viewport.width}px` : "100%",
-              height: viewport ? `${viewport.height}px` : "100%",
-              maxWidth: "100%",
-              maxHeight: "100%",
-              bgcolor: "#000",
+              // Fullscreen, the stage is the screen: no gutter, and black around
+              // the picture where the aspect leaves room.
+              "&:fullscreen": { p: 0, bgcolor: "#000" },
+              // Safari before its standard name, an iPad's among them.
+              "&:-webkit-full-screen": { p: 0, bgcolor: "#000" },
             }}
           >
-            {/* Kept mounted from the first moment: the session is handed this
-              canvas before there is anything to put in it.
-
-              Focusable, because it is the input target as well as the
-              viewport -- clicking it is the gesture the keyboard and pointer
-              path hangs off. Fullscreen is the bar's alone: a double-click is
-              a gesture games use, and one that also fills the screen surprises. */}
-            <Box
-              component="canvas"
-              ref={canvasRef}
-              tabIndex={0}
-              aria-label={gameName || t("play.untitled")}
-              draggable={false}
-              sx={{
-                WebkitUserDrag: "none",
-                position: "absolute",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                display: drawn ? "block" : "none",
-                // No focus ring: the viewport is the picture, and a ring drawn
-                // over a game's own frame tells nobody anything they cannot see
-                // better in the frame itself.
-                outline: "none",
-                boxShadow: "none",
-              }}
-            />
-            {!pressed && (
-              <Box sx={{ position: "absolute", inset: 0, zIndex: 1, display: "flex",
-                alignItems: "center", justifyContent: "center" }}>
-                <Button variant="contained" onClick={pressStart} startIcon={<Icon name="play" />}>
-                  {t("play.pressToStart")}
-                </Button>
+            {touch && started && controls.current?.app && (
+              <TouchControls
+                send={sendInput}
+                layout={touchControls}
+                onLayout={changeTouchControls}
+                canvas={canvasRef}
+                frame={state.frame}
+                keyboard={keyboard}
+              />
+            )}
+            {/* Asked only before the game's first frame: once it plays, the
+              person holds the phone as they like. */}
+            {touch && portrait && !drawn && !over && (
+              <Box sx={{ position: "absolute", inset: 0, zIndex: 4, display: "flex", flexDirection: "column",
+                alignItems: "center", justifyContent: "center", gap: 2, p: 3, textAlign: "center",
+                bgcolor: "rgba(0,0,0,0.85)" }}>
+                <Box component="span" className="glyphicon glyphicon-repeat" sx={{ fontSize: 40 }} />
+                <Typography variant="h6">{t("play.turn")}</Typography>
+                <Typography variant="body2" color="text.secondary">{t("play.turnText")}</Typography>
               </Box>
             )}
-            {pressed && !drawn && !over && <Starting state={state} name={gameName} developer={prefs.developer} />}
-            {drawn && !over && <BundleWait fetching={state.fetchingBundle === true} />}
-            {prefs.developer && <FpsMeter app={controls.current?.app ?? null} active={drawn} />}
+            {cutOff && (
+              <Alert severity="warning" onClose={() => setCutOff(null)}
+                sx={{ position: "absolute", top: 72, left: 8, right: 8, zIndex: 2 }}>
+                {prefs.developer ? cutOff : t("play.cutOff")}
+              </Alert>
+            )}
+            {/* Inside the stage, because in fullscreen nothing outside it is
+              drawn. A click is the game's, so only the clock or the cross
+              closes it. */}
+            <Snackbar
+              open={fullscreenHint}
+              autoHideDuration={5000}
+              onClose={(_event, reason) => reason !== "clickaway" && setFullscreenHint(false)}
+              anchorOrigin={{ vertical: "top", horizontal: "center" }}
+            >
+              <Alert severity="info" onClose={() => setFullscreenHint(false)}>{t("play.fullscreenHint")}</Alert>
+            </Snackbar>
+            <Snackbar
+              open={homeScreenHint}
+              autoHideDuration={12000}
+              onClose={(_event, reason) => reason !== "clickaway" && setHomeScreenHint(false)}
+              anchorOrigin={{ vertical: "top", horizontal: "center" }}
+            >
+              <Alert severity="info" onClose={() => setHomeScreenHint(false)}>{t("play.homeScreenHint")}</Alert>
+            </Snackbar>
+            {/* The box the game will draw in. Before the first frame it holds the
+              loader on black; from the first frame on it is the canvas.
+              Pinned to the canvas's own box rather than the stage, so what is on
+              screen is the game's surface and never a bare grey page. */}
+            <Box
+              sx={{
+                position: "relative",
+                width: viewport ? `${viewport.width}px` : "100%",
+                height: viewport ? `${viewport.height}px` : "100%",
+                maxWidth: "100%",
+                maxHeight: "100%",
+                bgcolor: "#000",
+              }}
+            >
+              {/* Kept mounted from the first moment: the session is handed this
+                canvas before there is anything to put in it.
+
+                Focusable, because it is the input target as well as the
+                viewport -- clicking it is the gesture the keyboard and pointer
+                path hangs off. Fullscreen is the bar's alone: a double-click is
+                a gesture games use, and one that also fills the screen surprises. */}
+              <Box
+                component="canvas"
+                ref={canvasRef}
+                tabIndex={0}
+                aria-label={gameName || t("play.untitled")}
+                draggable={false}
+                sx={{
+                  WebkitUserDrag: "none",
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  display: drawn ? "block" : "none",
+                  // No focus ring: the viewport is the picture, and a ring drawn
+                  // over a game's own frame tells nobody anything they cannot see
+                  // better in the frame itself.
+                  outline: "none",
+                  boxShadow: "none",
+                }}
+              />
+              {!pressed && (
+                <Box sx={{ position: "absolute", inset: 0, zIndex: 1, display: "flex",
+                  alignItems: "center", justifyContent: "center" }}>
+                  <Button variant="contained" onClick={pressStart} startIcon={<Icon name="play" />}>
+                    {t("play.pressToStart")}
+                  </Button>
+                </Box>
+              )}
+              {pressed && !drawn && !over && <Starting state={state} name={gameName} developer={prefs.developer} />}
+              {drawn && !over && <BundleWait fetching={state.fetchingBundle === true} />}
+              {prefs.developer && <FpsMeter app={controls.current?.app ?? null} active={drawn} />}
+              {/* How the run ended, and what the program says, over the game's
+                own picture: never over the developer panel beside it, which is
+                where a crash is read. A crash and an ending are the same page
+                with the same ways on; only what is said differs. */}
+              {over && (
+                <Ended
+                  name={gameName}
+                  crashed={crashed}
+                  stopped={outcome === null}
+                  outcome={outcome}
+                  developer={prefs.developer}
+                  onAgain={handlePlay}
+                  onReport={bundle ? () => setReporting(true) : null}
+                  onBack={onClose}
+                />
+              )}
+              {state.messageBox && (
+                <MessageBox
+                  notice={state.messageBox}
+                  developer={prefs.developer}
+                  onClose={() => report({ messageBox: null })}
+                  onAnswer={(button) => controls.current?.answerMessageBox(state.messageBox.id, button)}
+                />
+              )}
+            </Box>
           </Box>
-          {/* How the run ended, over the whole stage. A crash and an ending are
-            the same page with the same ways on; only what is said differs. */}
-          {over && (
-            <Ended
-              name={gameName}
-              crashed={crashed}
-              stopped={outcome === null}
-              outcome={outcome}
-              developer={prefs.developer}
-              onAgain={handlePlay}
-              onReport={bundle ? () => setReporting(true) : null}
-              onBack={onClose}
-            />
-          )}
         </Box>
 
         {/* The engine is read at the moment the panel renders rather than
@@ -807,9 +787,10 @@ export function PlayScreen({ bundle, media, title, onClose, onExited }) {
         {prefs.developer && (
           <SettingsDrawer
             inline
-            start={logFirst ? "logs" : null}
+            start={panelSection}
+            onSection={showSection}
             open={settings}
-            onClose={() => setSettings(false)}
+            onClose={() => showPanel(false)}
             app={controls.current?.app ?? null}
             running={started}
             bundleId={bundle?.id ?? title ?? "untitled"}
@@ -851,15 +832,6 @@ export function PlayScreen({ bundle, media, title, onClose, onExited }) {
 
       {state.layerBuild && state.layerBuild.stage !== "done" && stage !== "failed" && (
         <LayerBuild build={state.layerBuild} />
-      )}
-
-      {state.messageBox && (
-        <MessageBox
-          notice={state.messageBox}
-          developer={prefs.developer}
-          onClose={() => report({ messageBox: null })}
-          onAnswer={(button) => controls.current?.answerMessageBox(state.messageBox.id, button)}
-        />
       )}
 
       {helping && <ControlsHelp touch={touch} onClose={() => setHelping(false)} />}
@@ -985,7 +957,11 @@ function MessageBox({ notice, developer, onClose, onAnswer }) {
   };
   const answer = (/** @type {number} */ id) => (onAnswer ? onAnswer(id) : onClose());
   return (
-    <Dialog open fullWidth maxWidth="md" onClose={dismiss}>
+    // Kept to the picture it is rendered over rather than the page: the panel
+    // beside it stays readable and usable, and in fullscreen, where only the
+    // stage is drawn, it is still seen.
+    <Dialog open fullWidth maxWidth="md" onClose={dismiss} disablePortal disableEnforceFocus disableScrollLock
+      sx={{ position: "absolute" }} slotProps={{ backdrop: { sx: { position: "absolute" } } }}>
       <DialogHead title={notice.caption || t("play.programSays")} />
       <DialogContent sx={{ px: 4 }}>
         <Typography sx={{ whiteSpace: "pre-wrap" }}>{notice.text}</Typography>

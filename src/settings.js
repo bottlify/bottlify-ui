@@ -65,7 +65,10 @@ const SCREEN = Object.freeze({ width: 1024, height: 768, bitsPerPixel: 32 });
  * @property {string} logLevel      The journal's level for uncategorised areas.
  * @property {string[]} logAreas    Call areas recorded from the first instruction.
  * @property {number} logCapacity   Records the journal's ring holds.
- * @property {boolean} logOpen      Whether a run opens with its log beside it.
+ * @property {boolean} logOpen      Whether the play screen's developer panel is open: kept
+ *                                  as the person left it, across reloads and games.
+ * @property {string | null} logSection  The section that panel shows, one of
+ *                                  `PANEL_SECTIONS`; null is the list of them.
  * @property {boolean} logShaders   A log line for every shader a title compiles, with its
  *                                  defines (the engine's `log.shaders`). A shader that
  *                                  failed to compile is logged with its source either way.
@@ -272,6 +275,7 @@ export const DEFAULTS = Object.freeze({
   logAreas: [],
   logCapacity: 4096,
   logOpen: false,
+  logSection: null,
   logShaders: false,
   overlayOn: false,
   profileCalls: false,
@@ -389,6 +393,7 @@ export function normalise(raw) {
       : [],
     logCapacity: whole(source.logCapacity, DEFAULTS.logCapacity, LIMITS.logCapacity),
     logOpen: flag(source.logOpen, DEFAULTS.logOpen),
+    logSection: PANEL_SECTIONS.includes(source.logSection) ? source.logSection : DEFAULTS.logSection,
     logShaders: flag(source.logShaders, DEFAULTS.logShaders),
     overlayOn: flag(source.overlayOn, DEFAULTS.overlayOn),
     profileCalls: flag(source.profileCalls, DEFAULTS.profileCalls),
@@ -404,6 +409,9 @@ export function normalise(raw) {
       ? source.display : DEFAULTS.display,
   };
 }
+
+/** The developer panel's sections, by the keys `SettingsDrawer` names them with. */
+export const PANEL_SECTIONS = ["bottle", "logs", "files"];
 
 /** The interface's languages, by the code the header's switch keeps. */
 export const LANGUAGES = ["ru", "en"];

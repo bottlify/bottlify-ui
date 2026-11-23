@@ -116,6 +116,8 @@ const APPLIES_NEXT_START = "Applies to the next start.";
  *        is the list of them, which is where a panel opened by hand starts; a
  *        stage that was told to come up showing the log names it here so the
  *        first thing on screen is the log rather than a menu.
+ * @param {(section: string | null) => void} [props.onSection]  Told each section
+ *        the person goes to, for a stage that keeps it as the next `start`.
  * @param {string} [props.bundleId]     What is running, for naming a downloaded
  *        journal file. Untitled where there is nothing to name it after.
  * @param {import("../api/bundles.js").BundleManifest | null} [props.bundle]  Its
@@ -124,9 +126,14 @@ const APPLIES_NEXT_START = "Applies to the next start.";
  */
 export function SettingsDrawer({
   open, onClose, app = null, running = false, facts = [], inline = false, start = null,
-  bundleId = "untitled", bundle = null,
+  onSection, bundleId = "untitled", bundle = null,
 }) {
-  const [section, setSection] = useState(start);
+  const [section, setShown] = useState(start);
+  /** @param {string | null} key */
+  const setSection = (key) => {
+    setShown(key);
+    onSection?.(key);
+  };
   // The one file editor: the running machine's volume while a title runs, what
   // the title will see at its start before it does.
   const files = useMemo(() => (app ? liveFiles(app, bundle ? mountOf(bundle) : "C:")
@@ -144,7 +151,7 @@ export function SettingsDrawer({
   // it is not a continuation of whatever was last read, and a panel opened
   // onto a section shows that section.
   useEffect(() => {
-    setSection(start);
+    setShown(start);
   }, [open, start]);
 
   const body = (
@@ -408,12 +415,6 @@ function BottleSettings({ app, running, facts, settings, change }) {
             + "second needs it no bigger; one that has to hold a whole startup needs it much "
             + "bigger."}
           disabled={running}
-        />
-        <Toggle
-          label="Open the log beside a running title"
-          says="The panel starts open on the stage, so a launch is watched rather than waited on."
-          checked={settings.logOpen}
-          onChange={(logOpen) => change({ logOpen })}
         />
         <Toggle
           label="Log every compiled shader"

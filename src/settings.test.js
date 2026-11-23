@@ -102,6 +102,7 @@ test("what a person actually chose is kept as chosen", async () => {
     logAreas: ["call.gpu", "call.com"],
     logCapacity: 40000,
     logOpen: true,
+    logSection: "files",
   });
   assert.deepEqual(chosen.screen, { width: 1024, height: 768, bitsPerPixel: 32 },
     "the screen is not among what a person chooses");
@@ -114,6 +115,9 @@ test("what a person actually chose is kept as chosen", async () => {
   assert.equal(chosen.logLevel, "trace");
   assert.deepEqual(chosen.logAreas, ["call.gpu", "call.com"]);
   assert.equal(chosen.logOpen, true);
+  assert.equal(chosen.logSection, "files");
+  assert.equal(normalise({ logSection: "nowhere" }).logSection, null,
+    "a section the panel does not have is its list");
 });
 
 test("a saved setting is what the next visit reads back", async () => {
