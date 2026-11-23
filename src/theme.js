@@ -31,17 +31,19 @@ export const LOGO_FONT = "Sora, \"Golos Text\", system-ui, sans-serif";
  * One button size everywhere. A button is told apart by its colour, never its
  * bulk: white for the one main action of a view, outlined for the rest, red
  * outline for what cannot be taken back.
+ *
+ * Every button has a 1px border, so its content is 16px from the outer edge
+ * with a padding of 15: the inset the design draws is measured from the edge.
  */
 const BUTTON = {
   height: 40,
   minWidth: 0,
-  padding: "0 18px",
+  padding: "0 15px",
   borderRadius: 9,
   fontSize: 15,
   fontWeight: 450,
   lineHeight: 1,
   whiteSpace: "nowrap",
-  gap: 8,
 };
 const OUTLINED = {
   border: `1px solid ${INK.line}`,
@@ -95,7 +97,10 @@ export const theme = createTheme({
           border: `1px solid ${INK.text}`,
           "&:hover": { backgroundColor: "#ffffff" },
         },
-        startIcon: { marginLeft: 0, marginRight: 0 },
+        // A margin rather than the button's gap: a button with an icon holds a
+        // zero-width ::before (MUI's baseline keeper), and a gap put 8px of
+        // space in front of the icon too.
+        startIcon: { marginLeft: 0, marginRight: 8 },
       },
     },
     MuiIconButton: {
@@ -111,11 +116,11 @@ export const theme = createTheme({
     MuiToggleButton: {
       styleOverrides: {
         root: {
-          height: 40, padding: "0 16px", textTransform: "none", fontSize: 14, fontWeight: 450,
+          height: 40, padding: "0 15px", textTransform: "none", fontSize: 14, fontWeight: 450,
           color: INK.muted, borderColor: INK.line, whiteSpace: "nowrap",
           "&.Mui-selected, &.Mui-selected:hover": { backgroundColor: INK.raised, color: INK.text },
         },
-        sizeSmall: { height: 40, padding: "0 16px" },
+        sizeSmall: { height: 40, padding: "0 15px" },
       },
     },
     MuiPaper: { styleOverrides: { root: { backgroundImage: "none" } } },

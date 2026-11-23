@@ -199,8 +199,7 @@ export function GameSheet({ item, stores, config, onClose, onPlay, onChanged, on
           </Typography>
         )}
 
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.25,
-          "& > .MuiButton-root": { px: 2 } }}>
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.25 }}>
           {card ? <StoreActions item={item} stores={stores} /> : (<>
             <Button data-action variant="contained" startIcon={<Icon name="play" />} onClick={() => onPlay(item)}>
               {t("button.play")}
@@ -248,7 +247,7 @@ export function GameSheet({ item, stores, config, onClose, onPlay, onChanged, on
           </Box>
           {failure && <Alert severity="error" variant="outlined" sx={{ mt: 2 }}>{failure}</Alert>}
           <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1.25, mt: 4.5, pt: 3,
-            borderTop: "1px solid", borderColor: "divider", "& .MuiButton-root": { px: 2 } }}>
+            borderTop: "1px solid", borderColor: "divider" }}>
             <Button data-action startIcon={<Icon name="star" />} onClick={() => setRating(true)}>{t("button.rate")}</Button>
             <Button data-action color="error" startIcon={<Icon name="cross" />} onClick={() => setRemoving(true)}>
               {t("button.delete")}
@@ -297,13 +296,13 @@ function StoreActions({ item, stores }) {
             {developer && job.message ? ` · ${job.message}` : ""}
           </Typography>
         </Box>
-        <Button data-action sx={{ px: 2 }} onClick={() => stores.cancel(provider, game)}>{t("button.cancel")}</Button>
+        <Button data-action onClick={() => stores.cancel(provider, game)}>{t("button.cancel")}</Button>
       </Box>
     );
   }
   return (<>
     <Button variant="contained" startIcon={<Icon name="download" />} disabled={!game.installable}
-      onClick={() => stores.install(provider, game)} data-action sx={{ px: 2 }}>
+      onClick={() => stores.install(provider, game)} data-action>
       {t("button.install")}
     </Button>
     {job?.state === "failed" && (
