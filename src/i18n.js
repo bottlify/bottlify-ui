@@ -163,6 +163,7 @@ export const STRINGS = {
 
     "touch.keys": "Клавиши",
     "touch.mouse": "Мышь",
+    "touch.tap": "Касание",
     "touch.pad": "Геймпад",
     "touch.off": "Выключено",
     "touch.arrows": "Стрелки",
@@ -547,6 +548,7 @@ export const STRINGS = {
 
     "touch.keys": "Keys",
     "touch.mouse": "Mouse",
+    "touch.tap": "Touch",
     "touch.pad": "Gamepad",
     "touch.off": "Off",
     "touch.arrows": "Arrows",

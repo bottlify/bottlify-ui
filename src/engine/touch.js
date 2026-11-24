@@ -300,12 +300,100 @@ export function createTouchpad(speed = PAD_SPEED) {
   };
 }
 
+/** How long a still finger is held before it is a right click rather than a left one. */
+export const LONG_PRESS_MS = 500;
+
+/**
+ * The picture as the screen it is, for a program played by pointing: where a
+ * finger comes down is where the mouse is. A tap is a left click there; a
+ * finger held still for `LONG_PRESS_MS` a right click there, given while it is
+ * still held, as a phone's long press is; one moved past `TAP_SLOP` before
+ * that holds the left button from where it came down and drags it along.
+ * Positions are the canvas's CSS pixels from its corner, sent in the
+ * program's pixels (`scale`, `frameScale`). One finger at a time: another
+ * coming down meanwhile is not the mouse.
+ *
+ * Each method answers the events to send, in order; `hold` is for the
+ * caller's timer, `LONG_PRESS_MS` after `down`.
+ */
+export function createDirectTouch() {
+  /** @type {{ id: number, x: number, y: number, startX: number, startY: number,
+   *     scale: { x: number, y: number }, dragging: boolean, held: boolean } | null} */
+  let finger = null;
+  /** @param {number} x @param {number} y @param {{ x: number, y: number }} scale */
+  const to = (x, y, scale) => ({ kind: "pointerMove", x: Math.round(x * scale.x), y: Math.round(y * scale.y) });
+  /** @param {boolean} down @param {string} [button] */
+  const press = (down, button = "left") => ({ kind: "pointerButton", button, down });
+
+  return {
+    /**
+     * @param {number} id @param {number} x @param {number} y
+     * @param {{ x: number, y: number }} scale
+     */
+    down(id, x, y, scale) {
+      if (finger) return [];
+      finger = { id, x, y, startX: x, startY: y, scale, dragging: false, held: false };
+      return [];
+    },
+
+    /** @param {number} id  The finger the timer was set for. */
+    hold(id) {
+      if (!finger || finger.id !== id || finger.dragging || finger.held) return [];
+      finger.held = true;
+      return [to(finger.startX, finger.startY, finger.scale), press(true, "right"), press(false, "right")];
+    },
+
+    /**
+     * @param {number} id @param {number} x @param {number} y
+     * @param {{ x: number, y: number }} scale
+     */
+    move(id, x, y, scale) {
+      if (!finger || finger.id !== id || finger.held) return [];
+      finger.x = x;
+      finger.y = y;
+      finger.scale = scale;
+      if (finger.dragging) return [to(x, y, scale)];
+      if (Math.hypot(x - finger.startX, y - finger.startY) <= TAP_SLOP) return [];
+      finger.dragging = true;
+      return [to(finger.startX, finger.startY, scale), press(true), to(x, y, scale)];
+    },
+
+    /** @param {number} id */
+    up(id) {
+      if (!finger || finger.id !== id) return [];
+      const { startX, startY, scale, dragging, held } = finger;
+      finger = null;
+      if (held) return [];
+      if (dragging) return [press(false)];
+      return [to(startX, startY, scale), press(true), press(false)];
+    },
+
+    /** The finger went away without lifting (the touch was cancelled). */
+    cancel() {
+      const dragging = finger?.dragging ?? false;
+      finger = null;
+      return dragging ? [press(false)] : [];
+    },
+  };
+}
+
+/** The arrow keys a pad of four holds, by where each sits on it. */
+export const ARROWS = Object.freeze([
+  Object.freeze({ code: "ArrowUp", column: 2, row: 1, glyph: "▲" }),
+  Object.freeze({ code: "ArrowLeft", column: 1, row: 2, glyph: "◀" }),
+  Object.freeze({ code: "ArrowRight", column: 3, row: 2, glyph: "▶" }),
+  Object.freeze({ code: "ArrowDown", column: 2, row: 3, glyph: "▼" }),
+]);
+
 /** What a bottle's touch controls are, when its settings say nothing. */
 export const TOUCH_DEFAULTS = Object.freeze({ controls: "keys", move: "wasd", hand: "right", size: 1,
   opacity: 1, cursor: "program" });
 
-/** The controls there are: a stick and buttons, a stick and a touchpad, a gamepad, or none. */
-export const CONTROLS = Object.freeze(["keys", "mouse", "pad", "off"]);
+/**
+ * The controls there are: a stick and buttons, a stick and a touchpad, the
+ * picture as a screen to point at with arrow keys beside it, a gamepad, or none.
+ */
+export const CONTROLS = Object.freeze(["keys", "mouse", "tap", "pad", "off"]);
 export const SIZES = Object.freeze([0.8, 1, 1.25]);
 export const OPACITIES = Object.freeze([0.4, 0.7, 1]);
 
@@ -314,7 +402,7 @@ export const OPACITIES = Object.freeze([0.4, 0.7, 1]);
  * the defaults, every field checked.
  *
  * @param {any} stored
- * @returns {{ controls: "keys" | "mouse" | "pad" | "off", move: keyof typeof MOVE_KEYS,
+ * @returns {{ controls: "keys" | "mouse" | "tap" | "pad" | "off", move: keyof typeof MOVE_KEYS,
  *     hand: "right" | "left", size: number, opacity: number, cursor: "program" | "always" }}
  *     `cursor`: the program's cursor drawn when it shows one, or a cursor drawn always
  *     where the program's is -- the virtual cursor, for a program that hides its own.

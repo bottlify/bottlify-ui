@@ -8,8 +8,8 @@ import { Box } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n.js";
 import {
-  OPACITIES, SIZES, TAP_MS, TAP_SLOP, createLook, createTouchpad, frameScale, keyChanges, keyTap,
-  stickAxes, stickKeys, stickVector, tapEvents,
+  ARROWS, CONTROLS, LONG_PRESS_MS, OPACITIES, SIZES, TAP_MS, TAP_SLOP, createDirectTouch, createLook,
+  createTouchpad, frameScale, keyChanges, keyTap, stickAxes, stickKeys, stickVector, tapEvents,
 } from "../engine/touch.js";
 
 /**
@@ -65,6 +65,11 @@ const holdEvent = (hold, down) => ({ ...hold, down });
  * never by where a finger lands -- is driven by motion alone, and a tap on
  * the picture moves nothing.
  *
+ * Pointing (`tap`) leaves the picture to the finger alone: a tap is a left
+ * click where it lands, a finger held there a right click, one moved a drag
+ * with the left button (`createDirectTouch`), and a pad of arrow keys sits
+ * where the stick would, for a program that pans its view with them.
+ *
  * The controls are set over the game itself: the gear in the top left corner opens
  * what they are and how they look, and a change is kept for the bottle.
  *
@@ -102,6 +107,10 @@ export function TouchControls({ send, layout, onLayout, canvas, frame, keyboard 
       {active && layout.controls === "keys" && (
         <LookSurface emit={emit} scale={scale} canvas={canvas} />
       )}
+      {active && layout.controls === "tap" && <PointSurface emit={emit} scale={scale} canvas={canvas} />}
+      {active && layout.controls === "tap" && (
+        <ArrowPad emit={emit} unit={unit} side={leftHanded ? "right" : "left"} opacity={layout.opacity} />
+      )}
       {active && layout.controls === "mouse" && (
         // The picture under the mouse's controls takes no touch: one reaching
         // the canvas would be a click where the finger is, the cursor jumping
@@ -109,7 +118,7 @@ export function TouchControls({ send, layout, onLayout, canvas, frame, keyboard 
         <Box data-control="still" onPointerDown={(event) => event.preventDefault()}
           sx={{ position: "absolute", inset: 0, pointerEvents: "auto", touchAction: "none" }} />
       )}
-      {active && (
+      {active && layout.controls !== "tap" && (
         <Box sx={{ opacity: layout.opacity }}>
           <Stick emit={emit} mode={layout.controls} move={layout.move} size={unit * 2.4}
             side={leftHanded ? "right" : "left"} />
@@ -325,15 +334,13 @@ function Touchpad({ emit, scale, unit }) {
   );
 }
 
-/** What the controls can be, as the settings over the game name them. */
-const CONTROL_CHOICES = ["keys", "mouse", "pad", "off"];
-
 /** The hold buttons whose label is a word, said in the page's language; the rest are keys' names. */
 const WORDS = ["Fire", "Jump", "Crouch", "Next"];
 
 /**
  * The controls' settings, over the game: what they are -- a stick and buttons
- * (keys), a stick and a touchpad (mouse), a gamepad, or none, taps then being
+ * (keys), a stick and a touchpad (mouse), pointing at the picture with arrow
+ * keys beside it (tap), a gamepad, or none, taps then being
  * clicks -- and how they look: which keys the stick presses, which side it is
  * on, how large and how see-through they are, and whether a cursor is drawn
  * even while the program hides its own (the virtual cursor a touchpad is
@@ -359,7 +366,7 @@ function TouchSettings({ layout, onLayout, unit, onClose }) {
       bgcolor: "rgba(20,21,23,0.94)", border: "1px solid rgba(255,255,255,0.2)",
       maxWidth: "calc(100% - 24px)", maxHeight: "calc(100% - 24px)", overflow: "auto",
       pointerEvents: "auto", touchAction: "manipulation" }}>
-      {row(t("gameSettings.touch"), CONTROL_CHOICES.map((choice) => (
+      {row(t("gameSettings.touch"), CONTROLS.map((choice) => (
         <TapButton key={choice} label={t(`touch.${choice}`)} control={`controls-${choice}`} unit={unit}
           on={layout.controls === choice} onTap={() => onLayout({ controls: choice })} />
       )))}
@@ -457,5 +464,80 @@ function LookSurface({ emit, scale, canvas }) {
       }}
       onPointerCancel={(event) => fingers.current.delete(event.pointerId)}
       sx={{ position: "absolute", inset: 0, pointerEvents: "auto", touchAction: "none" }} />
+  );
+}
+
+/**
+ * The picture under the finger, when pointing (`tap`): one finger is the
+ * mouse where it touches (`createDirectTouch`), its long press timed here.
+ * A finger coming down off the picture -- in the bars beside it -- is nothing.
+ *
+ * @param {{ emit: (event: any) => void, scale: () => { x: number, y: number },
+ *     canvas: React.RefObject<HTMLCanvasElement> }} props
+ */
+function PointSurface({ emit, scale, canvas }) {
+  const touch = useRef(createDirectTouch());
+  const owner = useRef(-1);
+  const timer = useRef(/** @type {ReturnType<typeof setTimeout> | undefined} */ (undefined));
+  // A drag held goes up when the controls go away.
+  useEffect(() => () => {
+    clearTimeout(timer.current);
+    touch.current.cancel().forEach(emit);
+  }, [emit]);
+  const where = (event) => {
+    const box = canvas.current?.getBoundingClientRect();
+    return box ? { x: event.clientX - box.left, y: event.clientY - box.top, box } : null;
+  };
+  const end = (events) => {
+    clearTimeout(timer.current);
+    owner.current = -1;
+    events.forEach(emit);
+  };
+  return (
+    <Box data-control="point"
+      onContextMenu={(event) => event.preventDefault()}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        const at = where(event);
+        if (owner.current !== -1 || !at || at.x < 0 || at.y < 0 || at.x > at.box.width
+          || at.y > at.box.height) return;
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        const id = event.pointerId;
+        owner.current = id;
+        touch.current.down(id, at.x, at.y, scale()).forEach(emit);
+        timer.current = setTimeout(() => touch.current.hold(id).forEach(emit), LONG_PRESS_MS);
+      }}
+      onPointerMove={(event) => {
+        if (event.pointerId !== owner.current) return;
+        const at = where(event);
+        if (at) touch.current.move(event.pointerId, at.x, at.y, scale()).forEach(emit);
+      }}
+      onPointerUp={(event) => event.pointerId === owner.current && end(touch.current.up(event.pointerId))}
+      onPointerCancel={(event) => event.pointerId === owner.current && end(touch.current.cancel())}
+      sx={{ position: "absolute", inset: 0, pointerEvents: "auto", touchAction: "none",
+        WebkitTouchCallout: "none" }} />
+  );
+}
+
+/**
+ * Four arrow keys in a cross, in the stick's corner, each held while pressed.
+ *
+ * @param {{ emit: (event: any) => void, unit: number, side: string, opacity: number }} props
+ */
+function ArrowPad({ emit, unit, side, opacity }) {
+  return (
+    <Box data-control="arrows" sx={{ position: "absolute", opacity,
+      bottom: `calc(env(safe-area-inset-bottom) + ${unit * 0.4}px)`,
+      [side]: `calc(env(safe-area-inset-${side}) + ${unit * 0.4}px)`,
+      display: "grid", gridTemplateColumns: `repeat(3, ${unit * 1.15}px)`,
+      gridTemplateRows: `repeat(3, ${unit * 1.15}px)`, pointerEvents: "none" }}>
+      {ARROWS.map((arrow) => (
+        <Box key={arrow.code} sx={{ gridColumn: arrow.column, gridRow: arrow.row, display: "flex",
+          alignItems: "center", justifyContent: "center" }}>
+          <HoldButton button={{ label: arrow.code, hold: { kind: "key", code: arrow.code } }}
+            word={arrow.glyph} emit={emit} unit={unit} />
+        </Box>
+      ))}
+    </Box>
   );
 }

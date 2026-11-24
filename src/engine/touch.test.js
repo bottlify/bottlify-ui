@@ -7,7 +7,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEAD_ZONE, DRAG_AFTER_TAP_MS, SCROLL_STEP, TAP_MS, createLook, createTouchpad, frameScale, isTouchScreen,
+  CONTROLS, DEAD_ZONE, DRAG_AFTER_TAP_MS, SCROLL_STEP, TAP_MS, createDirectTouch, createLook, createTouchpad,
+  frameScale, isTouchScreen,
   keyChanges, keyTap, stickAxes, stickKeys, stickVector, tapEvents, touchLayout,
 } from "./touch.js";
 
@@ -190,4 +191,50 @@ test("a touch cancelled in a drag lets the button go", () => {
   pad.move(2, 40, 0, ONE);
   assert.deepEqual(pad.cancel(), [{ kind: "pointerButton", button: "left", down: false }]);
   assert.deepEqual(pad.cancel(), []);
+});
+
+/** The picture at twice the canvas's size: a CSS pixel is two of the program's. */
+const TWICE = { x: 2, y: 2 };
+const move = (x, y) => ({ kind: "pointerMove", x, y });
+const button = (name, down) => ({ kind: "pointerButton", button: name, down });
+
+test("pointing: a tap clicks the left button where it landed", () => {
+  const touch = createDirectTouch();
+  assert.deepEqual(touch.down(1, 100, 50, TWICE), []);
+  assert.deepEqual(touch.move(1, 104, 53, TWICE), [], "a finger's wobble is still a tap");
+  assert.deepEqual(touch.up(1), [move(200, 100), button("left", true), button("left", false)]);
+  assert.deepEqual(touch.hold(1), [], "a timer after the finger went is nothing");
+});
+
+test("pointing: a finger held still is a right click there, given while it is held", () => {
+  const touch = createDirectTouch();
+  touch.down(7, 30, 40, TWICE);
+  assert.deepEqual(touch.hold(8), [], "another finger's timer");
+  assert.deepEqual(touch.hold(7), [move(60, 80), button("right", true), button("right", false)]);
+  assert.deepEqual(touch.move(7, 90, 90, TWICE), [], "moved once held, it drags nothing");
+  assert.deepEqual(touch.up(7), [], "and lifting clicks nothing more");
+});
+
+test("pointing: a finger moved before the hold drags the left button from where it came down", () => {
+  const touch = createDirectTouch();
+  touch.down(2, 10, 10, TWICE);
+  assert.deepEqual(touch.move(2, 30, 10, TWICE), [move(20, 20), button("left", true), move(60, 20)]);
+  assert.deepEqual(touch.move(2, 40, 15, TWICE), [move(80, 30)]);
+  assert.deepEqual(touch.hold(2), [], "a drag never becomes a right click");
+  assert.deepEqual(touch.up(2), [button("left", false)]);
+});
+
+test("pointing: one finger is the mouse; a cancelled drag lets the button go", () => {
+  const touch = createDirectTouch();
+  touch.down(1, 10, 10, TWICE);
+  assert.deepEqual(touch.down(2, 50, 50, TWICE), []);
+  assert.deepEqual(touch.up(2), [], "the second finger is not the mouse");
+  touch.move(1, 40, 10, TWICE);
+  assert.deepEqual(touch.cancel(), [button("left", false)]);
+  assert.deepEqual(touch.cancel(), [], "nothing held, nothing let go");
+});
+
+test("pointing is a choice of the bottle's controls", () => {
+  assert.ok(CONTROLS.includes("tap"));
+  assert.equal(touchLayout({ controls: "tap" }).controls, "tap");
 });

@@ -24,7 +24,7 @@ import {
   KINDS, LABELS, STATUSES, describeBundle, removeBundle, saveBundleArt, saveBundleSettings,
 } from "../api/bundles.js";
 import { exportBottle, saveLocalManifest } from "../engine/bottles.js";
-import { touchLayout } from "../engine/touch.js";
+import { CONTROLS, touchLayout } from "../engine/touch.js";
 import { storeOf } from "../stores/providers.js";
 import { useT } from "../i18n.js";
 import { useSettings } from "../useSettings.js";
@@ -586,7 +586,7 @@ export function GameSettingsDialog({ bundle, config, onClose, onSaved, onDeleted
           <Typography color="text.secondary" sx={{ mb: 3 }}>{t("gameSettings.touchNote")}</Typography>
           <Field label={t("gameSettings.touch")}>
             <Segmented value={touch.controls} onChange={(controls) => changeTouch({ controls })} disabled={saving}
-              options={["keys", "mouse", "pad", "off"].map((value) => ({ value, label: t(`touch.${value}`) }))} />
+              options={CONTROLS.map((value) => ({ value, label: t(`touch.${value}`) }))} />
           </Field>
           <Field label={t("gameSettings.stickKeys")}>
             <Segmented value={touch.move} onChange={(move) => changeTouch({ move })}
