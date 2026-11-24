@@ -20,7 +20,7 @@
 
 import { opfsSession } from "@bottlify/core/storage";
 import { mountOf, patchFor } from "./patches.js";
-import { blobRanges, bundleUrl, httpRanges, readBundle } from "./btl.js";
+import { blobRanges, bundleUrl, httpRanges, keptHere, readBundle } from "./btl.js";
 import { bottleFile } from "./bottles.js";
 
 /**
@@ -111,7 +111,7 @@ export function bottleFiles(bundle, using = {}) {
   // bundle wherever its manifest says it is.
   /** @type {Promise<any> | null} */
   let opened = null;
-  const bottle = () => (opened ??= using.bundle?.() ?? (bundle.local
+  const bottle = () => (opened ??= using.bundle?.() ?? (keptHere(bundle)
     ? bottleFile(bundle.id, "bundle.btl").then((file) => readBundle(blobRanges(file)))
     : readBundle(httpRanges(bundleUrl(bundle)))));
   /** @type {Promise<any> | null} */

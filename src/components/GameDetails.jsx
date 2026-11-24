@@ -18,7 +18,7 @@ import { EDITABLE_TYPES } from "../api/config.js";
 import { statusOf } from "../api/libraryView.js";
 import {
   DEFAULT_SHADERS, DEFAULT_WINDOWS, DRIVER_RULES_CHOICES, GRAPHICS_CHOICES, MACHINE_CHOICES,
-  MEMORY_CHOICES, SHADER_CHOICES, WINDOWS_CHOICES, loadSettings, machineFor, saveSettings,
+  MEMORY_CHOICES, SHADER_CHOICES, WINDOWS_CHOICES, loadSettings, machineFor, saveSettings, touchLayoutFor,
 } from "../settings.js";
 import {
   KINDS, LABELS, STATUSES, describeBundle, removeBundle, saveBundleArt, saveBundleSettings,
@@ -371,7 +371,7 @@ export function GameSettingsDialog({ bundle, config, onClose, onSaved, onDeleted
   const [build, setBuild] = useState(mine.build === "amd64" ? "amd64" : "x86");
   const [entry, setEntry] = useState(mine.entry ?? "");
   const [args, setArgs] = useState(mine.args ?? "");
-  const [touch, setTouch] = useState(() => touchLayout(mine.touch));
+  const [touch, setTouch] = useState(() => touchLayoutFor(stored, bundle));
   /** @param {Partial<ReturnType<typeof touchLayout>>} patch */
   const changeTouch = (patch) => setTouch((held) => touchLayout({ ...held, ...patch }));
   // The person's own schemes: kept for every bottle as they change, not with this bottle's save.

@@ -26,7 +26,28 @@ import {
  */
 export function bundleUrl(bundle) {
   const file = bundle.bundle?.file || "bundle.btl";
-  return /^https?:\/\//i.test(file) ? file : `/bundles/${encodeURIComponent(bundle.id)}/${file}`;
+  return isLinked(bundle) ? file : `/bundles/${encodeURIComponent(bundle.id)}/${file}`;
+}
+
+/**
+ * Whether a bottle's bundle is at an address of its own -- a bucket, or a site a
+ * person linked it from (`linkBottle`) -- rather than beside its manifest.
+ *
+ * @param {{ bundle?: { file?: string } } | null | undefined} bundle
+ */
+export function isLinked(bundle) {
+  return /^https?:\/\//i.test(bundle?.bundle?.file ?? "");
+}
+
+/**
+ * Whether a bottle's bundle file is kept in this browser: one imported from a
+ * file. A bottle linked from an address keeps only its manifest here, its
+ * bundle read a range at a time from there, as a library bottle's is.
+ *
+ * @param {{ local?: boolean, bundle?: { file?: string } } | null | undefined} bundle
+ */
+export function keptHere(bundle) {
+  return bundle?.local === true && !isLinked(bundle);
 }
 
 /**

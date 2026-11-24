@@ -34,7 +34,7 @@ import { desktopPicture } from "./desktop.js";
 import { bundleStart } from "./bottle.js";
 import { layerBundles, layersOf, noteLayerNeeded } from "./layers.js";
 import { LAYER_RECIPES, buildLayer, keptLayer } from "./layer-build.js";
-import { blobRanges, bundleUrl, httpRanges, readBundle } from "./btl.js";
+import { blobRanges, bundleUrl, httpRanges, keptHere, readBundle } from "./btl.js";
 import { imageBits, twinOf } from "./entry-twin.js";
 import { bottleFile } from "./bottles.js";
 import { shownToThePerson } from "./boxes.js";
@@ -695,8 +695,9 @@ async function run({ bundle, media, canvas, report: show, silentInstall = false,
     ? disc.unattended
     : media && silentInstall ? silentOptions(media, { silent: true }) : null;
   // A bottle kept in this browser keeps the program it starts beside it; any
-  // other's is read out of its bundle by this page, from wherever the bundle is.
-  const kept = !prefix && bundle?.local === true;
+  // other's -- a linked one's too -- is read out of its bundle by this page,
+  // from wherever the bundle is.
+  const kept = !prefix && keptHere(bundle);
   // A program other than the one it was installed with is read out of the kept bundle.
   const keptEntry = kept && bundle.entry === installedEntry;
   let executable = prefix

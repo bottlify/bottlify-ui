@@ -6,8 +6,57 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { removeBottle, saveLocalManifest, withoutStoreClaim } from "./bottles.js";
+import {
+  LinkError, linkBottle, linkedManifest, removeBottle, saveLocalManifest, withoutStoreClaim,
+} from "./bottles.js";
+import { isLinked, keptHere } from "./btl.js";
 import { storeOf } from "../stores/providers.js";
+
+const FILES = [{ path: "Game\\setup.exe", size: 10 }, { path: "Game\\game.exe", size: 900 },
+  { path: "Game\\data.pak", size: 5000 }];
+
+test("a linked bottle's manifest is its bundle's over the one beside it, its art read against the link", () => {
+  const manifest = linkedManifest("https://example.org/bottles/My%20Game.btl",
+    { manifest: { title: "From the bundle", store: { id: "steam", game: "1" } }, files: FILES, blockSize: 65536 },
+    { title: "Beside", description: "Said beside", coverLarge: "art/cover.jpg", wallpaper: "data:image/png;base64,x",
+      touch: { surface: "point", els: [] } });
+  assert.equal(manifest.title, "From the bundle", "what the bundle says wins");
+  assert.equal(manifest.description, "Said beside");
+  assert.equal(manifest.coverLarge, "https://example.org/bottles/art/cover.jpg");
+  assert.equal(manifest.wallpaper, "data:image/png;base64,x", "a picture written in is kept as it is");
+  assert.deepEqual(manifest.touch, { surface: "point", els: [] }, "a touch scheme travels with it");
+  assert.equal(manifest.entry, "Game\\game.exe", "the largest program, none being named");
+  assert.equal(storeOf(manifest), null, "no store's claim");
+  assert.deepEqual(manifest.bundle, { file: "https://example.org/bottles/My%20Game.btl", blockSize: 65536, files: 3 });
+  assert.equal(linkedManifest("https://example.org/x/My%20Game.btl", { manifest: null, files: FILES, blockSize: 1 },
+    null).title, "My Game", "named after the file when nothing names it");
+  assert.throws(() => linkedManifest("https://example.org/a.btl",
+    { manifest: null, files: [{ path: "a.txt", size: 1 }], blockSize: 1 }, null), (e) => e.code === "program");
+});
+
+test("a linked bottle keeps only its manifest here; its bundle is read where the link points", () => {
+  const linked = { local: true, bundle: { file: "https://example.org/a.btl" } };
+  assert.ok(isLinked(linked));
+  assert.ok(!keptHere(linked));
+  assert.ok(keptHere({ local: true, bundle: { file: "bundle.btl" } }));
+  assert.ok(!keptHere({ local: false }), "a library bottle is not kept here");
+});
+
+test("a link a site will not serve in ranges is refused with the reason the page can say", async (t) => {
+  const real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  /** @param {string} address */
+  const code = (address) => linkBottle(address).then(() => "taken", (e) => (e instanceof LinkError ? e.code : e.message));
+  assert.equal(await code("ftp://example.org/a.btl"), "address");
+  assert.equal(await code("http://example.org/a.btl"), "address", "a page over TLS reads none over plain HTTP");
+  assert.equal(await code("not a link"), "address");
+  globalThis.fetch = async () => { throw new TypeError("Failed to fetch"); };
+  assert.equal(await code("https://example.org/a.btl"), "unreachable", "no CORS, or no answer");
+  globalThis.fetch = async () => new Response("whole", { status: 200 });
+  assert.equal(await code("https://example.org/a.btl"), "ranges", "the whole file, not a range");
+  globalThis.fetch = async () => new Response(new Uint8Array(64), { status: 206 });
+  assert.equal(await code("https://example.org/a.btl"), "bundle", "ranges of something that is no .btl");
+});
 
 /** A directory of the origin's file system, in memory: what the bottle store calls. */
 function memoryDirectory() {

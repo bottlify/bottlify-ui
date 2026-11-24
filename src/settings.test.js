@@ -406,3 +406,17 @@ test("a bottle's program and arguments are this browser's, over its manifest's, 
     { id: "game", entry: "SH.exe", commandLine: "-screen-fullscreen 0", title: "t" });
   assert.deepEqual(launchFor(settings, { id: "plain", entry: "a.exe" }), { id: "plain", entry: "a.exe" });
 });
+
+test("a bottle's touch scheme is the browser's choice, else the one its manifest brings, else the default", async () => {
+  const { normalise, touchLayoutFor } = await fresh(12);
+  const brought = { surface: "point", els: [{ t: "button", key: "KeyP", label: "P", x: 90, y: 60, s: 1 }] };
+  const none = normalise({});
+  assert.deepEqual(touchLayoutFor(none, { id: "game", touch: brought }).scheme,
+    { id: "bottle", name: "", about: "", ...brought }, "the maker's scheme");
+  assert.equal(touchLayoutFor(none, { id: "game" }).scheme.id, "point-arrows", "the default");
+  assert.equal(touchLayoutFor(none, { id: "game", touch: { surface: "everywhere" } }).scheme.id, "point-arrows",
+    "a scheme that does not check is none");
+  const chosen = normalise({ bottleConfig: { game: { touch: { scheme: { id: "shooter", name: "", about: "",
+    surface: "look", els: [] } } } } });
+  assert.equal(touchLayoutFor(chosen, { id: "game", touch: brought }).scheme.id, "shooter", "the person's choice wins");
+});

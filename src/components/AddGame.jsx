@@ -13,7 +13,7 @@ import {
   archiveDisc, collectFrom, isDiscImage, isZipArchive, readZip, saveBottle, sizeOf, storageHeadroom,
 } from "@bottlify/installer";
 import { readFile } from "../api/readFile.js";
-import { bottlesFolder, importBottle, localBottles } from "../engine/bottles.js";
+import { LinkError, bottlesFolder, importBottle, linkBottle, localBottles } from "../engine/bottles.js";
 import { formatOf, likelyProgram, unsupportedReason } from "../engine/formats.js";
 import { DEFAULT_MACHINE } from "../settings.js";
 import { useT } from "../i18n.js";
@@ -108,6 +108,19 @@ export function AddGame({ onClose, onAdded }) {
     }
   };
 
+  /** A bottle at an address: its index read there, its manifest kept here. @param {string} address */
+  const openLink = async (address) => {
+    setPhase({ kind: "reading", name: address, size: 0, read: null, link: true });
+    try {
+      const { manifest } = await linkBottle(address);
+      onAdded(String(manifest.title ?? address));
+    } catch (e) {
+      setPhase({ kind: "choose", link: address, error: e instanceof LinkError
+        ? t(`add.link.${e.code}`, { host: e.message, reason: e.message })
+        : t("add.unreadable", { name: address, reason: /** @type {any} */ (e)?.message ?? e }) });
+    }
+  };
+
   /** @param {Media} media */
   const install = (media) => {
     setResult(null);
@@ -162,15 +175,19 @@ export function AddGame({ onClose, onAdded }) {
       <Dialog open={!(result && asking)} fullWidth maxWidth="md" onClose={onClose}>
         <AddHead step={step} onClose={onClose} />
         <DialogContent sx={{ px: 4, pt: 1, pb: 4 }}>
-          {phase.kind === "choose" && <ChooseStep error={phase.error} onFile={open} />}
+          {phase.kind === "choose" && (
+            <ChooseStep error={phase.error} link={phase.link ?? ""} onFile={open} onLink={openLink} />
+          )}
           {phase.kind === "reading" && (
             <Box>
-              <Picked name={phase.name} detail={phase.files
+              <Picked name={phase.name} detail={phase.link ? t("add.link.checking") : phase.files
                 ? t("add.unpacking", { done: phase.read ?? 0, total: phase.size })
                 : phase.read === null ? t("add.checking", { size: t.bytes(phase.size) })
                   : t("add.reading", { done: t.bytes(phase.read), total: t.bytes(phase.size) })} />
               <Progress value={phase.read !== null && phase.size > 0 ? phase.read / phase.size : null} />
-              <Button sx={{ mt: 2 }} onClick={() => reading.current?.abort()}>{t("button.cancel")}</Button>
+              {!phase.link && (
+                <Button sx={{ mt: 2 }} onClick={() => reading.current?.abort()}>{t("button.cancel")}</Button>
+              )}
             </Box>
           )}
           {phase.kind === "ready" && (
@@ -255,13 +272,15 @@ function AddHead({ step, onClose }) {
 }
 
 /**
- * Step one: the file, dropped or chosen, and what kinds are taken.
+ * Step one: the file, dropped or chosen, or a bottle's address; and what kinds are taken.
  *
- * @param {{ error?: string, onFile: (file: File) => void }} props
+ * @param {{ error?: string, link: string, onFile: (file: File) => void,
+ *     onLink: (address: string) => void }} props
  */
-function ChooseStep({ error, onFile }) {
+function ChooseStep({ error, link, onFile, onLink }) {
   const t = useT();
   const [over, setOver] = useState(false);
+  const [address, setAddress] = useState(link);
   const chooser = useRef(/** @type {HTMLInputElement | null} */ (null));
   /** @param {import("react").DragEvent} event */
   const hold = (event) => {
@@ -291,6 +310,19 @@ function ChooseStep({ error, onFile }) {
           event.target.value = "";
           if (file) onFile(file);
         }} />
+      </Box>
+      <Box component="form" onSubmit={(event) => {
+        event.preventDefault();
+        if (address.trim()) onLink(address.trim());
+      }} sx={{ display: "grid", gap: 1, mt: 3 }}>
+        <Typography component="label" htmlFor="add-link" sx={{ fontWeight: 600 }}>{t("add.link.label")}</Typography>
+        <Box sx={{ display: "flex", gap: 1 }}>
+          <TextField id="add-link" size="small" fullWidth value={address} placeholder="https://…/game.btl"
+            inputProps={{ inputMode: "url", spellCheck: false, autoCapitalize: "off" }}
+            onChange={(event) => setAddress(event.target.value)} />
+          <Button type="submit" disabled={!address.trim()}>{t("add.link.open")}</Button>
+        </Box>
+        <Typography variant="body2" color="text.secondary">{t("add.link.help")}</Typography>
       </Box>
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, mt: 3 }}>
         {["installer", "disc", "archive", "bottle"].map((kind) => (

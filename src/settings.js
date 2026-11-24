@@ -533,13 +533,19 @@ export function multithreadingFor(settings, bundle) {
 }
 
 /**
- * The controls a bottle plays with on a touch screen.
+ * The controls a bottle plays with on a touch screen: what this browser keeps
+ * for it, else the scheme its manifest brings (`touch`, a scheme of
+ * `engine/controls.js` the bottle's maker laid out), else the default.
  *
  * @param {RunSettings} settings
- * @param {{ id: string }} bundle
+ * @param {{ id: string, touch?: unknown }} bundle
  */
 export function touchLayoutFor(settings, bundle) {
-  return touchLayout(settings.bottleConfig[bundle.id]?.touch);
+  const own = settings.bottleConfig[bundle.id]?.touch;
+  if (own) return touchLayout(own);
+  const brought = bundle.touch && typeof bundle.touch === "object"
+    ? { scheme: { id: "bottle", name: "", about: "", ...bundle.touch } } : undefined;
+  return touchLayout(brought);
 }
 
 /**

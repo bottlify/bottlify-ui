@@ -474,7 +474,9 @@ export function PlayScreen({ bundle, media, title, onClose, onExited }) {
   // as the Bottle settings dialog keeps them.
   const [touchControls, setTouchControls] = useState(() => touchLayoutFor(loadSettings(), bundle ?? { id: "" }));
   useEffect(() => {
-    setTouchControls(touchLayoutFor(loadSettings(), { id: gameId ?? "" }));
+    setTouchControls(touchLayoutFor(loadSettings(), bundle ?? { id: gameId ?? "" }));
+    // The bottle's id says when it is another bottle; its manifest comes with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameId]);
   /** @param {object} patch */
   const changeTouchControls = (patch) => {
