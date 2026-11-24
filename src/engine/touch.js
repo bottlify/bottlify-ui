@@ -12,6 +12,8 @@
  * `@bottlify/core`).
  */
 
+import { checkScheme, schemeOfMode } from "./controls.js";
+
 /**
  * @typedef {{ kind: string, code?: string, down?: boolean, text?: string, x?: number,
  *     y?: number, dx?: number, dy?: number, button?: string, delta?: number,
@@ -377,44 +379,35 @@ export function createDirectTouch() {
   };
 }
 
-/** The arrow keys a pad of four holds, by where each sits on it. */
+/** An arrow pad's four places, in up, left, right, down order (`DPAD_CODES`). */
 export const ARROWS = Object.freeze([
-  Object.freeze({ code: "ArrowUp", column: 2, row: 1, glyph: "▲" }),
-  Object.freeze({ code: "ArrowLeft", column: 1, row: 2, glyph: "◀" }),
-  Object.freeze({ code: "ArrowRight", column: 3, row: 2, glyph: "▶" }),
-  Object.freeze({ code: "ArrowDown", column: 2, row: 3, glyph: "▼" }),
+  Object.freeze({ column: 2, row: 1, glyph: "▲" }),
+  Object.freeze({ column: 1, row: 2, glyph: "◀" }),
+  Object.freeze({ column: 3, row: 2, glyph: "▶" }),
+  Object.freeze({ column: 2, row: 3, glyph: "▼" }),
 ]);
 
-/** What a bottle's touch controls are, when its settings say nothing. */
-export const TOUCH_DEFAULTS = Object.freeze({ controls: "keys", move: "wasd", hand: "right", size: 1,
-  opacity: 1, cursor: "program" });
-
-/**
- * The controls there are: a stick and buttons, a stick and a touchpad, the
- * picture as a screen to point at with arrow keys beside it, a gamepad, or none.
- */
-export const CONTROLS = Object.freeze(["keys", "mouse", "tap", "pad", "off"]);
 export const SIZES = Object.freeze([0.8, 1, 1.25]);
 export const OPACITIES = Object.freeze([0.4, 0.7, 1]);
 
 /**
- * The touch controls a bottle runs with: what this browser keeps for it, over
- * the defaults, every field checked.
+ * The touch controls a bottle runs with: what this browser keeps for it, every
+ * field checked -- its own copy of a scheme (`engine/controls.js`), or, kept
+ * before schemes were, its mode as the ready scheme of that mode -- and how
+ * large and how see-through they are.
  *
  * @param {any} stored
- * @returns {{ controls: "keys" | "mouse" | "tap" | "pad" | "off", move: keyof typeof MOVE_KEYS,
- *     hand: "right" | "left", size: number, opacity: number, cursor: "program" | "always" }}
+ * @returns {{ scheme: import("./controls.js").Scheme, size: number, opacity: number,
+ *     cursor: "program" | "always" }}
  *     `cursor`: the program's cursor drawn when it shows one, or a cursor drawn always
  *     where the program's is -- the virtual cursor, for a program that hides its own.
  */
 export function touchLayout(stored) {
   const source = stored && typeof stored === "object" ? stored : {};
   return {
-    controls: CONTROLS.includes(source.controls) ? source.controls : TOUCH_DEFAULTS.controls,
-    move: Object.hasOwn(MOVE_KEYS, source.move) ? source.move : TOUCH_DEFAULTS.move,
-    hand: source.hand === "left" ? "left" : "right",
-    size: SIZES.includes(source.size) ? source.size : TOUCH_DEFAULTS.size,
-    opacity: OPACITIES.includes(source.opacity) ? source.opacity : TOUCH_DEFAULTS.opacity,
+    scheme: checkScheme(source.scheme) ?? schemeOfMode(source),
+    size: SIZES.includes(source.size) ? source.size : 1,
+    opacity: OPACITIES.includes(source.opacity) ? source.opacity : 1,
     cursor: source.cursor === "always" ? "always" : "program",
   };
 }

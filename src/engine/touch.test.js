@@ -7,10 +7,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CONTROLS, DEAD_ZONE, DRAG_AFTER_TAP_MS, SCROLL_STEP, TAP_MS, createDirectTouch, createLook, createTouchpad,
+  DEAD_ZONE, DRAG_AFTER_TAP_MS, SCROLL_STEP, TAP_MS, createDirectTouch, createLook, createTouchpad,
   frameScale, isTouchScreen,
   keyChanges, keyTap, stickAxes, stickKeys, stickVector, tapEvents, touchLayout,
 } from "./touch.js";
+import { DEFAULT_SCHEME } from "./controls.js";
 
 /** A vector at an angle, degrees clockwise from straight up, at a length. */
 const at = (degrees, length = 1) => ({
@@ -100,12 +101,22 @@ test("a control key types its character between its press and release", () => {
 
 test("a bottle's touch layout keeps only what the controls know", () => {
   assert.deepEqual(touchLayout(undefined),
-    { controls: "keys", move: "wasd", hand: "right", size: 1, opacity: 1, cursor: "program" });
-  assert.deepEqual(touchLayout({ controls: "mouse", move: "arrows", hand: "left", size: 1.25, opacity: 0.4,
-    cursor: "always" }),
-  { controls: "mouse", move: "arrows", hand: "left", size: 1.25, opacity: 0.4, cursor: "always" });
-  assert.deepEqual(touchLayout({ controls: "joystick", move: "hjkl", size: 7, hand: 1, opacity: 0, cursor: 1 }),
-    { controls: "keys", move: "wasd", hand: "right", size: 1, opacity: 1, cursor: "program" });
+    { scheme: DEFAULT_SCHEME, size: 1, opacity: 1, cursor: "program" });
+  const own = { id: "own-1", name: "Mine", about: "", surface: "look",
+    els: [{ t: "button", key: "KeyE", label: "Use", x: 80, y: 70, s: 1 }] };
+  assert.deepEqual(touchLayout({ scheme: own, size: 1.25, opacity: 0.4, cursor: "always" }),
+    { scheme: own, size: 1.25, opacity: 0.4, cursor: "always" });
+  assert.deepEqual(touchLayout({ scheme: { id: "x" }, size: 7, opacity: 0, cursor: 1 }),
+    { scheme: DEFAULT_SCHEME, size: 1, opacity: 1, cursor: "program" }, "a scheme that does not check is none");
+});
+
+test("controls kept before schemes are the ready scheme of their mode, with its keys and side", () => {
+  assert.equal(touchLayout({ controls: "keys" }).scheme.id, "shooter");
+  assert.equal(touchLayout({ controls: "tap" }).scheme.id, "point-arrows");
+  assert.equal(touchLayout({ controls: "off" }).scheme.surface, "native");
+  const mouse = touchLayout({ controls: "mouse", move: "arrows", hand: "left" }).scheme;
+  assert.equal(mouse.id, "mouse");
+  assert.deepEqual(mouse.els[0], { t: "stick", keys: "arrows", x: 87, y: 70, s: 1 }, "arrows, on the right");
 });
 
 test("a touch screen is a coarse pointer, or touch points with no fine pointer", () => {
@@ -234,7 +245,3 @@ test("pointing: one finger is the mouse; a cancelled drag lets the button go", (
   assert.deepEqual(touch.cancel(), [], "nothing held, nothing let go");
 });
 
-test("pointing is a choice of the bottle's controls", () => {
-  assert.ok(CONTROLS.includes("tap"));
-  assert.equal(touchLayout({ controls: "tap" }).controls, "tap");
-});

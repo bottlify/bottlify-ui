@@ -18,6 +18,7 @@
  */
 
 import { touchLayout } from "./engine/touch.js";
+import { checkLibrary } from "./engine/controls.js";
 
 const KEY = "bottlify.settings";
 
@@ -65,6 +66,8 @@ const SCREEN = Object.freeze({ width: 1024, height: 768, bitsPerPixel: 32 });
  * @property {string} logLevel      The journal's level for uncategorised areas.
  * @property {string[]} logAreas    Call areas recorded from the first instruction.
  * @property {number} logCapacity   Records the journal's ring holds.
+ * @property {import("./engine/controls.js").Scheme[]} controls  The person's own touch
+ *                                  schemes, for any bottle to choose (`checkLibrary`).
  * @property {boolean} logOpen      Whether the play screen's developer panel is open: kept
  *                                  as the person left it, across reloads and games.
  * @property {string | null} logSection  The section that panel shows, one of
@@ -287,6 +290,7 @@ export const DEFAULTS = Object.freeze({
   lastRun: {},
   bottleFiles: {},
   bottleConfig: {},
+  controls: [],
   // The most of each machine's first: reserved, not committed, so it costs what
   // the guest touches -- and a title picks its whole preset from the physical
   // memory it is told of, the lowest one below a gigabyte.
@@ -403,6 +407,7 @@ export function normalise(raw) {
     lastRun: lastRunOf(source.lastRun),
     bottleFiles: bottleFilesOf(source.bottleFiles),
     bottleConfig: bottleConfigOf(source.bottleConfig),
+    controls: checkLibrary(source.controls),
     memory: offered(source.memory, "x86") ? source.memory : DEFAULTS.memory,
     memory64: offered(source.memory64, "amd64") ? source.memory64 : DEFAULTS.memory64,
     display: DISPLAY_CHOICES.some((one) => one.value === source.display)

@@ -485,6 +485,13 @@ export function PlayScreen({ bundle, media, title, onClose, onExited }) {
     saveSettings({ bottleConfig: { ...stored.bottleConfig,
       [gameId]: { ...stored.bottleConfig[gameId], touch: next } } });
   };
+  // The person's own schemes, built or opened over any game and kept for every one.
+  const [controlLibrary, setControlLibrary] = useState(() => loadSettings().controls);
+  /** @param {import("../engine/controls.js").Scheme[]} library */
+  const changeControlLibrary = (library) => {
+    setControlLibrary(library);
+    saveSettings({ controls: library });
+  };
 
   // A selection WebKit starts anyway on a long press is refused while the game
   // runs, inside the stage only: the logs beside it stay selectable.
@@ -548,6 +555,7 @@ export function PlayScreen({ bundle, media, title, onClose, onExited }) {
 
   return (
     <Box
+      data-page="play"
       sx={{
         position: "fixed",
         inset: 0,
@@ -660,6 +668,8 @@ export function PlayScreen({ bundle, media, title, onClose, onExited }) {
                 send={sendInput}
                 layout={touchControls}
                 onLayout={changeTouchControls}
+                library={controlLibrary}
+                onLibrary={changeControlLibrary}
                 canvas={canvasRef}
                 frame={state.frame}
                 keyboard={keyboard}

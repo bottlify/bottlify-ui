@@ -79,6 +79,25 @@ export const theme = createTheme({
     button: { textTransform: "none", fontWeight: 450 },
   },
   components: {
+    MuiCssBaseline: {
+      styleOverrides: {
+        // The browser's scrollbars in the launcher's ink, thin, never the light
+        // system ones; and the page's own always holds its place, so nothing
+        // moves sideways as a page grows long enough to scroll or a dialog opens.
+        html: { colorScheme: "dark", scrollbarGutter: "stable" },
+        "*": { scrollbarWidth: "thin", scrollbarColor: `${INK.line} transparent` },
+        // A dialog, a menu or a sheet open: the page under it stands still, its
+        // gutter kept (MUI's own lock pads the body by the scrollbar's width,
+        // which a stable gutter already holds, and the page moved by it).
+        "html:has(.MuiModal-root:not(.MuiModal-hidden))": { overflow: "hidden" },
+        // The play screen covers the window: no gutter beside it.
+        "html:has([data-page=\"play\"])": { overflow: "hidden", scrollbarGutter: "auto" },
+      },
+    },
+    MuiModal: { defaultProps: { disableScrollLock: true } },
+    MuiPopover: { defaultProps: { disableScrollLock: true } },
+    MuiMenu: { defaultProps: { disableScrollLock: true } },
+    MuiDrawer: { defaultProps: { disableScrollLock: true } },
     MuiButton: {
       defaultProps: { disableElevation: true, variant: "outlined", color: "inherit" },
       styleOverrides: {
@@ -125,6 +144,7 @@ export const theme = createTheme({
     },
     MuiPaper: { styleOverrides: { root: { backgroundImage: "none" } } },
     MuiDialog: {
+      defaultProps: { disableScrollLock: true },
       styleOverrides: {
         paper: { backgroundColor: INK.surface, border: `1px solid ${INK.line}`, borderRadius: 14 },
       },

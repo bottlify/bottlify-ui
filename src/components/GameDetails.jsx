@@ -24,7 +24,8 @@ import {
   KINDS, LABELS, STATUSES, describeBundle, removeBundle, saveBundleArt, saveBundleSettings,
 } from "../api/bundles.js";
 import { exportBottle, saveLocalManifest } from "../engine/bottles.js";
-import { CONTROLS, touchLayout } from "../engine/touch.js";
+import { touchLayout } from "../engine/touch.js";
+import { SchemeEditor, SchemePicker } from "./ControlsKit.jsx";
 import { storeOf } from "../stores/providers.js";
 import { useT } from "../i18n.js";
 import { useSettings } from "../useSettings.js";
@@ -373,6 +374,15 @@ export function GameSettingsDialog({ bundle, config, onClose, onSaved, onDeleted
   const [touch, setTouch] = useState(() => touchLayout(mine.touch));
   /** @param {Partial<ReturnType<typeof touchLayout>>} patch */
   const changeTouch = (patch) => setTouch((held) => touchLayout({ ...held, ...patch }));
+  // The person's own schemes: kept for every bottle as they change, not with this bottle's save.
+  const [library, setLibrary] = useState(() => stored.controls);
+  /** @param {import("../engine/controls.js").Scheme[]} next */
+  const changeLibrary = (next) => {
+    setLibrary(next);
+    saveSettings({ controls: next });
+  };
+  const [editingScheme, setEditingScheme] = useState(
+    /** @type {{ scheme: import("../engine/controls.js").Scheme, own: boolean } | null} */ (null));
   const [title, setTitle] = useState(bundle.title ?? "");
   const [description, setDescription] = useState(bundle.description ?? "");
   const [cover, setCover] = useState(/** @type {File | null} */ (null));
@@ -584,26 +594,27 @@ export function GameSettingsDialog({ bundle, config, onClose, onSaved, onDeleted
         </>)}
         {tab === "controls" && (<>
           <Typography color="text.secondary" sx={{ mb: 3 }}>{t("gameSettings.touchNote")}</Typography>
-          <Field label={t("gameSettings.touch")}>
-            <Segmented value={touch.controls} onChange={(controls) => changeTouch({ controls })} disabled={saving}
-              options={CONTROLS.map((value) => ({ value, label: t(`touch.${value}`) }))} />
-          </Field>
-          <Field label={t("gameSettings.stickKeys")}>
-            <Segmented value={touch.move} onChange={(move) => changeTouch({ move })}
-              disabled={saving || (touch.controls !== "keys" && touch.controls !== "mouse")}
-              options={[{ value: "wasd", label: "W A S D" }, { value: "arrows", label: t("touch.arrows") }]} />
-          </Field>
-          <Field label={t("gameSettings.stickHand")}>
-            <Segmented value={touch.hand} onChange={(hand) => changeTouch({ hand })}
-              disabled={saving || touch.controls === "off"}
-              options={[{ value: "right", label: t("touch.leftThumb") }, { value: "left", label: t("touch.rightThumb") }]} />
-          </Field>
-          <Field label={t("gameSettings.size")}>
-            <Segmented value={touch.size} onChange={(size) => changeTouch({ size })}
-              disabled={saving || touch.controls === "off"}
-              options={[{ value: 0.8, label: t("touch.small") }, { value: 1, label: t("touch.medium") },
-                { value: 1.25, label: t("touch.large") }]} />
-          </Field>
+          {editingScheme ? (
+            <SchemeEditor framed scheme={editingScheme.scheme} own={editingScheme.own} unit={20}
+              onCancel={() => setEditingScheme(null)}
+              onSave={(saved) => {
+                changeLibrary([...library.filter((one) => one.id !== saved.id), saved]);
+                changeTouch({ scheme: saved });
+                setEditingScheme(null);
+              }} />
+          ) : (<>
+            <SchemePicker chosen={touch.scheme} library={library} onLibrary={changeLibrary}
+              onChoose={(scheme) => changeTouch({ scheme })}
+              onEdit={(scheme, inPlace) => setEditingScheme({ scheme, own: inPlace })} />
+            <Box sx={{ mt: 3 }}>
+              <Field label={t("gameSettings.size")}>
+                <Segmented value={touch.size} onChange={(size) => changeTouch({ size })}
+                  disabled={saving || touch.scheme.surface === "native"}
+                  options={[{ value: 0.8, label: t("touch.small") }, { value: 1, label: t("touch.medium") },
+                    { value: 1.25, label: t("touch.large") }]} />
+              </Field>
+            </Box>
+          </>)}
         </>)}
         {tab === "files" && (<>
           <Field label={t("gameSettings.folder")} help={t("gameSettings.folderHelp")}>
