@@ -55,17 +55,21 @@ export const coresAsked = (query) => {
  *
  * @param {import("../settings.js").RunSettings} settings
  * @param {URLSearchParams} asked  the address's query
- * @returns {{ categories: Record<string, string>, capacity: number, bytes?: number,
+ * @returns {{ categories: Record<string, string>, capacity?: number, bytes?: number,
  *     shaders: boolean }}
  */
 export function requestedLog(settings, asked) {
   const areas = (asked.get("log") ?? "").split(",").map((name) => name.trim()).filter(Boolean);
   const all = settings.logAreas.concat(areas);
-  // The ring is sized for a capture of a few heavy frames of `call.gpu`
-  // (tens of thousands of calls each) whether or not that area is on at
-  // launch: an area switched on while a title runs cannot grow the ring
-  // after the fact, and a ring that holds what the panel shows costs memory
-  // only -- nothing runs for a category that is off.
+  // The ring is sized for a capture of a few heavy frames of `call.gpu` only
+  // where a capture is asked for at launch (an area on, or a size asked): the
+  // 32 MiB it takes is the tab's memory, against the bottle's limit, in every
+  // other run. An area switched on while a title runs cannot grow the ring
+  // after the fact, so a capture needs its area on at launch.
+  const capturing = all.length > 0 || asked.has("logSize") || asked.has("logBytes");
+  if (!capturing) {
+    return { categories: {}, shaders: settings.logShaders };
+  }
   return {
     categories: Object.fromEntries(all.map((area) => [area, "trace"])),
     capacity: Number(asked.get("logSize") ?? 0) || GPU_JOURNAL.capacity,
