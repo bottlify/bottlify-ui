@@ -102,6 +102,9 @@ export function runOptions(input) {
   return {
     // Where the engine runs: a worker of its own unless asked otherwise.
     host: query.get("host") === "thread" ? "thread" : "worker",
+    // `?watchBuffers=1`: every buffer of 1 MiB or more listed with its owner in
+    // the run's report - for a run under observation only.
+    ...(query.get("watchBuffers") === "1" ? { watchBuffers: true } : {}),
     // Every process in a worker of its own, the engine's thread the system
     // alone, wherever the page can share memory: each process's memory and
     // its machine's objects are counted against its own worker, and a
