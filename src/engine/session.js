@@ -873,11 +873,6 @@ async function run({ bundle, media, canvas, report: show, silentInstall = false,
   const options = {
     // Where the engine runs: a worker of its own unless asked otherwise.
     host: query.get("host") === "thread" ? "thread" : "worker",
-    // How much rides on shared memory: the engine's own `auto` -- isolated
-    // on this page when it is cross-origin isolated, compatible when it is
-    // not -- unless `?mode=compatible` or `?mode=isolated` forces one;
-    // isolated on a page that cannot share memory is refused rather than run.
-    mode: ["compatible", "isolated"].includes(query.get("mode") ?? "") ? query.get("mode") : "auto",
     // Every process in a worker of its own, the engine's thread the system
     // alone, wherever the page can share memory: each process's memory and
     // its machine's objects are counted against its own worker, and a
@@ -888,7 +883,7 @@ async function run({ bundle, media, canvas, report: show, silentInstall = false,
     // 1, 2 or 4 asks for that many.
     ...(["1", "2", "4"].includes(query.get("concurrency") ?? "")
       ? { concurrency: Number(query.get("concurrency")) }
-      : globalThis.crossOriginIsolated === true && query.get("mode") !== "compatible"
+      : globalThis.crossOriginIsolated === true
         ? { concurrency: 2 } : {}),
     // `?guestCode=off`: Direct3D 8 and 9 trap every call rather than record
     // and answer in the guest, for telling a fault in that guest code apart.
